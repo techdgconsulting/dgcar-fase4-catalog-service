@@ -1,0 +1,722 @@
+openapi: 3.0.3
+info:
+  title: Catalog — API operacional local
+  version: 0.1.0
+  description: Consulta experimental em loopback; permissões específicas de cada operação estão descritas abaixo.
+servers:
+  - url: http://127.0.0.1:8086
+security:
+  - bearerAuth: []
+paths:
+  /v1/servicos:
+    post:
+      summary: Cadastra serviço com identificador gerado
+      description: Exclusivo de GESTOR. Cria a primeira versão do serviço e de seu preço.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nome, valorUnitario]
+              properties:
+                nome: {type: string, minLength: 2, maxLength: 100}
+                descricao: {type: string, maxLength: 500, nullable: true}
+                valorUnitario: {type: number, minimum: 0.01, maximum: 999999.99}
+                tempoEstimadoMinutos: {type: integer, minimum: 1, maximum: 14400, nullable: true}
+      responses:
+        '201': {description: Serviço criado com identificador e versão.}
+        '400': {description: Dados inválidos.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '409': {description: Conflito na criação.}
+        '413': {description: Corpo maior que 4096 bytes.}
+        '415': {description: Tipo de conteúdo inválido.}
+        '503': {description: Banco indisponível.}
+    get:
+      summary: Lista serviços ativos
+      description: Exclusivo de GESTOR. Sem parâmetros retorna todos os serviços ativos; com aposId ou limite retorna página ordenada, sem snapshot entre páginas. O limite padrão da página é 50.
+      parameters:
+        - name: aposId
+          in: query
+          schema: {type: integer, format: int64, minimum: 0, default: 0}
+        - name: limite
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100}
+      responses:
+        '200':
+          description: Lista de serviços ativos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: object}
+        '400': {description: Paginação inválida.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '503': {description: Banco indisponível.}
+  /v1/servicos/{servicoId}:
+    parameters:
+      - name: servicoId
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Consulta dados de serviço ativo
+      responses:
+        '200':
+          description: Dados atuais e versão do serviço.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: integer, format: int64}
+                  nome: {type: string}
+                  descricao: {type: string, nullable: true}
+                  valorUnitario: {type: number}
+                  tempoEstimadoMinutos: {type: integer, nullable: true}
+                  ativo: {type: boolean}
+                  versao: {type: integer, format: int64}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Serviço inexistente ou excluído.}
+        '503': {description: Banco indisponível.}
+    put:
+      summary: Cadastra ou atualiza serviço
+      description: Exclusivo de GESTOR. Sem versão esperada atualiza serviço ativo e retorna os dados; zero cria com ID informado; valor positivo atualiza com controle de versão e retorna a versão.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nome, valorUnitario]
+              properties:
+                nome: {type: string, minLength: 2, maxLength: 100}
+                descricao: {type: string, maxLength: 500, nullable: true}
+                valorUnitario: {type: number, minimum: 0.01, maximum: 999999.99}
+                tempoEstimadoMinutos: {type: integer, minimum: 1, maximum: 14400, nullable: true}
+                versaoEsperada: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200': {description: Operação aplicada; sem versão esperada retorna dados atualizados, com versão retorna a nova versão.}
+        '400': {description: Entrada inválida.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Serviço inexistente ou excluído na atualização sem versão.}
+        '409': {description: Versão divergente, identificador já usado ou serviço inativo.}
+        '415': {description: Tipo de conteúdo inválido.}
+        '503': {description: Banco indisponível.}
+    delete:
+      summary: Inativa logicamente um serviço
+      description: Exclusivo de GESTOR. Sem versão retorna 204 e preserva histórico; com versão esperada retorna a nova versão.
+      parameters:
+        - name: versaoEsperada
+          in: query
+          required: false
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200': {description: Serviço inativado; resposta contém a nova versão.}
+        '204': {description: Serviço excluído do catálogo ativo.}
+        '400': {description: Versão inválida.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Serviço inexistente ou já excluído na operação sem versão.}
+        '409': {description: Serviço ausente, inativo ou versão divergente.}
+        '503': {description: Banco indisponível.}
+  /v1/pecas:
+    post:
+      summary: Cadastra peça com identificador gerado pelo Catalog
+      description: Exclusivo de GESTOR. Quando omitido, o estoque mínimo é cinco; o identificador é gerado no banco do Catalog.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nome, quantidadeEstoque, valorUnitario]
+              properties:
+                nome: {type: string, minLength: 2, maxLength: 100}
+                descricao: {type: string, nullable: true, maxLength: 500}
+                quantidadeEstoque: {type: integer, minimum: 0, maximum: 99999}
+                valorUnitario: {type: number, minimum: 0.01, maximum: 999999.99}
+                estoqueMinimo: {type: integer, nullable: true, minimum: 0, maximum: 99999}
+      responses:
+        '201': {description: Peça criada, com identificador, dados e estoque.}
+        '400': {description: Dados inválidos.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '413': {description: Corpo excede o limite.}
+        '415': {description: Tipo de conteúdo inválido.}
+        '503': {description: Banco indisponível ou falha ao alocar identificador.}
+    get:
+      summary: Lista peças ativas
+      description: Exclusivo de GESTOR. Sem parâmetros retorna todas as peças ativas; com aposId ou limite retorna página ordenada, sem snapshot entre páginas. O limite padrão da página é 50.
+      parameters:
+        - name: aposId
+          in: query
+          schema: {type: integer, format: int64, minimum: 0, default: 0}
+        - name: limite
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100}
+      responses:
+        '200':
+          description: Lista de peças ativas com dados administrativos e saldos, incluindo o indicador de estoque baixo.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    estoqueBaixo: {type: boolean, description: Estoque físico menor ou igual ao mínimo.}
+        '400': {description: Paginação inválida.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '503': {description: Banco indisponível.}
+  /v1/pecas/estoque-baixo:
+    get:
+      summary: Lista peças ativas com estoque baixo
+      description: Exclusivo de GESTOR. Retorna todas as peças cujo estoque físico é menor ou igual ao mínimo, com dados administrativos e saldos.
+      responses:
+        '200':
+          description: Peças com estoque baixo.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: integer, format: int64}
+                    nome: {type: string}
+                    descricao: {type: string, nullable: true}
+                    valorUnitario: {type: number}
+                    quantidadeEstoque: {type: integer}
+                    quantidadeReservada: {type: integer}
+                    quantidadeDisponivel: {type: integer}
+                    estoqueMinimo: {type: integer}
+                    estoqueBaixo: {type: boolean}
+                    ativo: {type: boolean}
+                    versao: {type: integer, format: int64}
+        '400': {description: Parâmetros não permitidos.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '405': {description: Método não permitido.}
+        '503': {description: Banco indisponível.}
+  /v1/pecas/{pecaId}:
+    parameters:
+      - name: pecaId
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Consulta dados administrativos e saldo da peça
+      description: Exclusivo de GESTOR; peças excluídas não aparecem na consulta administrativa.
+      responses:
+        '200':
+          description: Dados atuais, versão, estoque físico e reservas.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: integer, format: int64}
+                  nome: {type: string}
+                  descricao: {type: string, nullable: true}
+                  valorUnitario: {type: number}
+                  ativo: {type: boolean}
+                  versao: {type: integer, format: int64}
+                  quantidadeEstoque: {type: integer}
+                  quantidadeReservada: {type: integer}
+                  quantidadeDisponivel: {type: integer}
+                  estoqueMinimo: {type: integer}
+                  estoqueBaixo: {type: boolean, description: Estoque físico menor ou igual ao mínimo.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Peça inexistente ou excluída.}
+        '503': {description: Banco indisponível.}
+    put:
+      summary: Cadastra ou atualiza peça com controle de versão
+      description: Exclusivo de GESTOR. Sem versão, atualiza peça ativa com quantidadeEstoque obrigatória e mínimo opcional, retornando os dados. Com versão, estoqueMinimo é obrigatório; versão zero cria com quantidadeInicial. O saldo não pode ficar abaixo das reservas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nome, valorUnitario]
+              properties:
+                nome: {type: string, minLength: 2, maxLength: 100}
+                descricao: {type: string, maxLength: 500, nullable: true}
+                valorUnitario: {type: number, minimum: 0.01, maximum: 999999.99}
+                quantidadeInicial: {type: integer, minimum: 0, maximum: 99999, nullable: true}
+                quantidadeEstoque: {type: integer, minimum: 0, maximum: 99999, nullable: true}
+                estoqueMinimo: {type: integer, minimum: 0, maximum: 99999}
+                versaoEsperada: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200': {description: Operação aplicada; sem versão retorna dados atualizados, com versão retorna a nova versão.}
+        '400': {description: Entrada inválida.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Peça inexistente ou excluída na atualização sem versão.}
+        '409': {description: Versão divergente, identificador já usado, peça inativa ou saldo inferior às reservas.}
+        '415': {description: Tipo de conteúdo inválido.}
+        '503': {description: Banco indisponível.}
+    delete:
+      summary: Inativa logicamente uma peça
+      description: Exclusivo de GESTOR. Sem versão retorna 204; com versão esperada retorna a nova versão. Preserva estoque e histórico.
+      parameters:
+        - name: versaoEsperada
+          in: query
+          required: false
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200': {description: Peça inativada; resposta contém a nova versão.}
+        '204': {description: Peça excluída do catálogo ativo.}
+        '400': {description: Versão inválida.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Peça inexistente ou já excluída na operação sem versão.}
+        '409': {description: Peça ausente, inativa ou versão divergente.}
+        '503': {description: Banco indisponível.}
+  /v1/pecas/{pecaId}/disponibilidade:
+    get:
+      summary: Verifica disponibilidade da peça
+      description: Exclusivo de GESTOR. O saldo disponível desconta reservas e a consulta não reserva estoque.
+      parameters:
+        - {name: pecaId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: quantidade, in: query, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: Quantidade solicitada, disponível e indicação de disponibilidade.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pecaId, quantidadeSolicitada, quantidadeDisponivel, disponivel]
+                properties:
+                  pecaId: {type: integer, format: int64}
+                  quantidadeSolicitada: {type: integer}
+                  quantidadeDisponivel: {type: integer}
+                  disponivel: {type: boolean}
+        '400': {description: Identificador ou quantidade inválidos.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Peça inexistente ou excluída.}
+        '503': {description: Banco indisponível.}
+  /v1/pecas/{pecaId}/repor-estoque:
+    patch:
+      summary: Repõe estoque e retorna a peça atualizada
+      description: Exclusivo de GESTOR. Cada chamada é uma nova reposição e registra evento para a Saga; use o endpoint de reposições com identificador para retentativas idempotentes.
+      parameters:
+        - {name: pecaId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: quantidade, in: query, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: Peça atualizada.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Peca'}
+        '400': {description: Identificador ou quantidade inválidos.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Peça inexistente ou excluída.}
+        '409': {description: Estoque excede o limite suportado.}
+        '503': {description: Banco indisponível.}
+  /v1/pecas/{pecaId}/baixar-estoque:
+    patch:
+      summary: Baixa estoque e retorna a peça atualizada
+      description: Exclusivo de GESTOR. Cada chamada é uma nova baixa; a operação não consome unidades reservadas.
+      parameters:
+        - {name: pecaId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: quantidade, in: query, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: Peça atualizada.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Peca'}
+        '400': {description: Identificador ou quantidade inválidos.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Peça inexistente ou excluída.}
+        '409': {description: Saldo disponível insuficiente.}
+        '503': {description: Banco indisponível.}
+  /v1/estoque/{pecaId}/baixas:
+    post:
+      summary: Registra baixa administrativa de estoque disponível
+      description: Exclusivo de GESTOR. A operação é idempotente pelo identificador e não pode consumir unidades reservadas; peça excluída rejeita novas operações.
+      parameters:
+        - name: pecaId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operacaoId, quantidade, motivo]
+              additionalProperties: false
+              properties:
+                operacaoId: {type: string, format: uuid}
+                quantidade: {type: integer, minimum: 1}
+                motivo: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200':
+          description: Baixa aplicada ou repetida.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  estoqueResultante: {type: integer}
+                  repeticao: {type: boolean}
+        '400': {description: Entrada inválida.}
+        '401': {description: Token ausente ou inválido.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Peça excluída.}
+        '409': {description: Operação divergente ou saldo disponível insuficiente.}
+        '415': {description: Tipo de conteúdo inválido.}
+        '503': {description: Banco indisponível.}
+  /v1/estoque/baixo:
+    get:
+      summary: Lista peças com estoque físico igual ou inferior ao mínimo
+      description: Exclusivo de GESTOR. Peças sem configuração usam mínimo cinco; peças sem registro de estoque têm saldo zero. Lista por identificador.
+      parameters:
+        - name: aposId
+          in: query
+          schema: {type: integer, format: int64, minimum: 0, default: 0}
+        - name: limite
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+      responses:
+        '200':
+          description: Peças encontradas; continue com aposId igual ao último identificador.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    pecaId: {type: integer, format: int64}
+                    descricao: {type: string}
+                    quantidadeEstoque: {type: integer}
+                    quantidadeReservada: {type: integer}
+                    quantidadeDisponivel: {type: integer}
+                    estoqueMinimo: {type: integer}
+        '400': {description: Paginação inválida.}
+        '401': {description: Token ausente ou inválido.}
+        '403': {description: Perfil não autorizado.}
+        '503': {description: Banco indisponível.}
+  /v1/estoque/{pecaId}/minimo:
+    put:
+      summary: Define estoque mínimo de uma peça
+      description: Exclusivo de GESTOR para peças ainda não vinculadas ao cadastro administrativo. Para as demais, atualize o mínimo pelo cadastro versionado de peças.
+      parameters:
+        - name: pecaId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [estoqueMinimo]
+              properties:
+                estoqueMinimo: {type: integer, minimum: 0, maximum: 99999}
+      responses:
+        '200': {description: Configuração aplicada.}
+        '400': {description: Entrada inválida.}
+        '401': {description: Token ausente ou inválido.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Peça não cadastrada ou excluída.}
+        '409': {description: Peça vinculada ao cadastro administrativo.}
+        '415': {description: Tipo de conteúdo inválido.}
+        '503': {description: Banco indisponível.}
+  /v1/estoque/{pecaId}/disponibilidade:
+    get:
+      summary: Verifica disponibilidade de uma quantidade de peça
+      description: Exclusivo de GESTOR. Consulta pontual do saldo físico menos as reservas. A resposta não reserva peças e pode mudar por concorrência.
+      parameters:
+        - name: pecaId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+        - name: quantidade
+          in: query
+          required: true
+          schema: {type: integer, minimum: 1, maximum: 2147483647}
+      responses:
+        '200':
+          description: Disponibilidade observada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pecaId: {type: integer, format: int64}
+                  quantidadeSolicitada: {type: integer}
+                  quantidadeDisponivel: {type: integer}
+                  disponivel: {type: boolean}
+        '400': {description: Identificador ou quantidade inválidos.}
+        '401': {description: Token ausente ou inválido.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Saldo da peça não encontrado ou peça excluída.}
+        '405': {description: Método não permitido.}
+        '503': {description: Banco indisponível.}
+  /v1/estoque/{pecaId}/reposicoes:
+    post:
+      summary: Registra reposição idempotente de estoque
+      description: Exclusivo de GESTOR. A peça deve existir no catálogo de preços. A transação registra evento para publicação; o processamento pela Saga é assíncrono.
+      parameters:
+        - name: pecaId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operacaoId, quantidade]
+              properties:
+                operacaoId: {type: string, format: uuid}
+                quantidade: {type: integer, minimum: 1, maximum: 2147483647}
+      responses:
+        '200':
+          description: Estoque resultante original da operação e indicador de repetição.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [estoqueResultante, repeticao]
+                properties:
+                  estoqueResultante: {type: integer, minimum: 0}
+                  repeticao: {type: boolean}
+        '400': {description: Dados inválidos.}
+        '401': {description: Token ausente ou inválido.}
+        '403': {description: Perfil sem permissão.}
+        '404': {description: Peça não cadastrada ou excluída para nova operação.}
+        '405': {description: Método não permitido.}
+        '409': {description: Operação conflitante ou estoque excede o limite suportado.}
+        '413': {description: Corpo maior que 4096 bytes.}
+        '415': {description: Conteúdo não é application/json.}
+        '503': {description: Banco indisponível.}
+  /v1/estoque/{pecaId}:
+    get:
+      summary: Consulta saldo atual de estoque de uma peça
+      description: ATENDENTE, GESTOR ou MECANICO consultam estoque físico, quantidade reservada e disponível. A consulta não reserva peças nem garante disponibilidade futura.
+      parameters:
+        - name: pecaId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Saldo atual sem cache.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pecaId, quantidadeEstoque, quantidadeReservada, quantidadeDisponivel]
+                properties:
+                  pecaId: {type: integer, format: int64}
+                  quantidadeEstoque: {type: integer, minimum: 0}
+                  quantidadeReservada: {type: integer, minimum: 0}
+                  quantidadeDisponivel: {type: integer, minimum: 0}
+        '400': {description: Identificador fora do intervalo suportado.}
+        '401': {description: Token ausente ou inválido.}
+        '403': {description: Perfil sem permissão.}
+        '404': {description: Estoque não encontrado, peça excluída ou caminho inválido.}
+        '405': {description: Método não permitido.}
+        '503': {description: Banco indisponível.}
+  /v1/itens/{tipo}:
+    get:
+      summary: Lista versões atuais de itens por tipo
+      description: Inclui itens ativos e inativos. Para continuar, informe em aposId o último identificador recebido.
+      parameters:
+        - name: tipo
+          in: path
+          required: true
+          schema: {type: string, enum: [PECA, SERVICO]}
+        - name: aposId
+          in: query
+          schema: {type: integer, format: int64, minimum: 0, default: 0}
+        - name: limite
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+      responses:
+        '200':
+          description: Itens em ordem crescente de identificador, sem cache.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [tipo, id, descricao, preco, ativo, versao]
+                  properties:
+                    tipo: {type: string, enum: [PECA, SERVICO]}
+                    id: {type: integer, format: int64}
+                    descricao: {type: string}
+                    preco: {type: number}
+                    ativo: {type: boolean}
+                    versao: {type: integer, format: int64}
+        '400': {description: Parâmetros inválidos, duplicados ou desconhecidos.}
+        '401': {description: Token ausente ou inválido.}
+        '403': {description: Perfil sem permissão.}
+        '405': {description: Método não permitido.}
+        '503': {description: Banco indisponível.}
+  /v1/itens/{tipo}/{id}:
+    get:
+      summary: Consulta versão atual de preço de peça ou serviço
+      description: ATENDENTE, GESTOR ou MECANICO consultam itens ativos e inativos; não consulta disponibilidade de estoque.
+      parameters:
+        - name: tipo
+          in: path
+          required: true
+          schema: {type: string, enum: [PECA, SERVICO]}
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Estado e versão atuais; resposta sem cache.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tipo, id, descricao, preco, ativo, versao]
+                properties:
+                  tipo: {type: string, enum: [PECA, SERVICO]}
+                  id: {type: integer, format: int64}
+                  descricao: {type: string}
+                  preco: {type: number}
+                  ativo: {type: boolean}
+                  versao: {type: integer, format: int64}
+        '400': {description: Identificador fora do intervalo suportado.}
+        '401': {description: Token ausente ou inválido.}
+        '403': {description: Perfil sem permissão.}
+        '404': {description: Item não encontrado ou caminho inválido.}
+        '503': {description: Banco indisponível.}
+    put:
+      summary: Registra versão de preço de peça ou serviço
+      description: Retorna 409 para peça ou serviço vinculado ao cadastro administrativo; use a respectiva API de cadastro.
+      description: A versão esperada zero cria o item; a versão atual permite gravar uma nova versão. Não cria estoque.
+      parameters:
+        - name: tipo
+          in: path
+          required: true
+          schema: {type: string, enum: [PECA, SERVICO]}
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [descricao, preco, ativo, versaoEsperada]
+              properties:
+                descricao: {type: string, minLength: 1, maxLength: 500}
+                preco: {type: number, minimum: 0, multipleOf: 0.01, maximum: 9999999999999.99}
+                ativo: {type: boolean}
+                versaoEsperada: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200':
+          description: Versão gravada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [versao]
+                properties:
+                  versao: {type: integer, format: int64}
+        '400': {description: Identificador ou dados inválidos.}
+        '401': {description: Token ausente ou inválido.}
+        '403': {description: Perfil sem permissão.}
+        '404': {description: Caminho inválido.}
+        '405': {description: Método não permitido.}
+        '409': {description: Versão esperada divergente.}
+        '413': {description: Corpo maior que 4096 bytes.}
+        '415': {description: Conteúdo não é application/json.}
+        '503': {description: Banco indisponível.}
+  /v1/reservas/{reservaId}:
+    get:
+      summary: Consulta reserva, saldos, movimentos e eventos no Catalog
+      description: Fotografia do banco do Catalog; não descarta comandos em trânsito e não altera estoque.
+      parameters:
+        - name: reservaId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Reserva e histórico registrados no Catalog.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reservaId, osId, sagaId, tentativaId, resultado, itens, movimentos, rejeicoes]
+                properties:
+                  reservaId: {type: string, format: uuid}
+                  osId: {type: string, format: uuid}
+                  sagaId: {type: string, format: uuid}
+                  tentativaId: {type: string, format: uuid}
+                  resultado: {type: string}
+                  itens: {type: array, items: {type: object}}
+                  movimentos: {type: array, items: {type: object}}
+                  rejeicoes:
+                    type: array
+                    description: Histórico de comandos decodificados rejeitados; não indica se a divergência permanece.
+                    items:
+                      type: object
+                      properties:
+                        mensagemId: {type: string, format: uuid}
+                        operacaoId: {type: string, format: uuid}
+                        codigo: {type: string}
+                        motivo: {type: string}
+                        comando: {type: object}
+                        registradoEm: {type: string, format: date-time}
+        '400': {description: Identificador inválido.}
+        '401': {description: Token inválido ou ausente.}
+        '403': {description: Perfil não autorizado.}
+        '404': {description: Reserva não encontrada.}
+        '405': {description: Método não permitido.}
+        '503': {description: Banco indisponível.}
+components:
+  schemas:
+    Peca:
+      type: object
+      required: [id, nome, valorUnitario, ativo, versao, quantidadeEstoque, quantidadeReservada, quantidadeDisponivel, estoqueMinimo, estoqueBaixo]
+      properties:
+        id: {type: integer, format: int64}
+        nome: {type: string}
+        descricao: {type: string, nullable: true}
+        valorUnitario: {type: number}
+        ativo: {type: boolean}
+        versao: {type: integer, format: int64}
+        quantidadeEstoque: {type: integer}
+        quantidadeReservada: {type: integer}
+        quantidadeDisponivel: {type: integer}
+        estoqueMinimo: {type: integer}
+        estoqueBaixo: {type: boolean}
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}

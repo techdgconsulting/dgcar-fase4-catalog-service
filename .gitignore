@@ -1,0 +1,5 @@
+﻿.checkpoints/
+target/
+.env
+__pycache__/
+*.py[cod]

@@ -1,0 +1,99 @@
+name: Deploy Catalog
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-deploy
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    name: Validar e publicar imagem
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      imagem: ${{ steps.imagem.outputs.imagem }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Testes e gates
+        run: |
+          mvn -B -ntp clean verify
+          test -s target/jacoco.exec
+          test -s target/site/jacoco/jacoco.xml
+      - name: Validar manifesto
+        run: >-
+          docker run --rm -v "${{ github.workspace }}/k8s:/manifests:ro"
+          ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary /manifests
+      - name: Testar validações do deploy
+        run: python3 -m unittest discover -s tests -v
+      - name: Autenticar no GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publicar imagem e obter digest
+        id: imagem
+        shell: bash
+        run: |
+          set -euo pipefail
+          repositorio="ghcr.io/${GITHUB_REPOSITORY,,}/catalog"
+          docker buildx build --push --tag "${repositorio}:sha-${GITHUB_SHA}" --metadata-file "$RUNNER_TEMP/catalog-image.json" .
+          digest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$RUNNER_TEMP/catalog-image.json")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "imagem=${repositorio}@${digest}" >> "$GITHUB_OUTPUT"
+      - name: Disponibilizar relatórios
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-deploy-relatorios
+          if-no-files-found: warn
+          path: |
+            target/site/jacoco/
+            target/surefire-reports/
+            target/spotbugsXml.xml
+
+  implantar:
+    name: Implantar imagem validada
+    needs: publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: catalog-deploy
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.32.2
+      - name: Preparar kubeconfig
+        env:
+          CONFIGURACAO: ${{ secrets.CATALOG_KUBECONFIG_B64 }}
+        run: |
+          set -euo pipefail
+          test -n "$CONFIGURACAO"
+          printf '%s' "$CONFIGURACAO" | base64 --decode > "$RUNNER_TEMP/catalog-kubeconfig"
+          chmod 600 "$RUNNER_TEMP/catalog-kubeconfig"
+      - name: Aplicar e verificar rollout
+        env:
+          CONTEXTO: ${{ vars.CATALOG_KUBE_CONTEXT }}
+          NAMESPACE: ${{ vars.CATALOG_KUBE_NAMESPACE }}
+          IMAGEM: ${{ needs.publicar.outputs.imagem }}
+        run: |
+          set -euo pipefail
+          test -n "$CONTEXTO" && test -n "$NAMESPACE" && test -n "$IMAGEM"
+          python3 scripts/deploy_catalog.py --kubeconfig "$RUNNER_TEMP/catalog-kubeconfig" --context "$CONTEXTO" --namespace "$NAMESPACE" --image "$IMAGEM"
+      - name: Remover kubeconfig temporário
+        if: always()
+        run: rm -f "$RUNNER_TEMP/catalog-kubeconfig"
