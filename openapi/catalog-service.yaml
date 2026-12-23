@@ -101,12 +101,12 @@ paths:
                 tempoEstimadoMinutos: {type: integer, minimum: 1, maximum: 14400, nullable: true}
                 versaoEsperada: {type: integer, format: int64, minimum: 0}
       responses:
-        '200': {description: Operação aplicada; sem versão esperada retorna dados atualizados, com versão retorna a nova versão.}
+        '200': {description: "Operação aplicada; sem versão esperada retorna dados atualizados, com versão retorna a nova versão."}
         '400': {description: Entrada inválida.}
         '401': {description: Token inválido ou ausente.}
         '403': {description: Perfil não autorizado.}
         '404': {description: Serviço inexistente ou excluído na atualização sem versão.}
-        '409': {description: Versão divergente, identificador já usado ou serviço inativo.}
+        '409': {description: "Versão divergente, identificador já usado ou serviço inativo."}
         '415': {description: Tipo de conteúdo inválido.}
         '503': {description: Banco indisponível.}
     delete:
@@ -124,7 +124,7 @@ paths:
         '401': {description: Token inválido ou ausente.}
         '403': {description: Perfil não autorizado.}
         '404': {description: Serviço inexistente ou já excluído na operação sem versão.}
-        '409': {description: Serviço ausente, inativo ou versão divergente.}
+        '409': {description: "Serviço ausente, inativo ou versão divergente."}
         '503': {description: Banco indisponível.}
   /v1/pecas:
     post:
@@ -145,7 +145,7 @@ paths:
                 valorUnitario: {type: number, minimum: 0.01, maximum: 999999.99}
                 estoqueMinimo: {type: integer, nullable: true, minimum: 0, maximum: 99999}
       responses:
-        '201': {description: Peça criada, com identificador, dados e estoque.}
+        '201': {description: "Peça criada, com identificador, dados e estoque."}
         '400': {description: Dados inválidos.}
         '401': {description: Token inválido ou ausente.}
         '403': {description: Perfil não autorizado.}
@@ -259,12 +259,12 @@ paths:
                 estoqueMinimo: {type: integer, minimum: 0, maximum: 99999}
                 versaoEsperada: {type: integer, format: int64, minimum: 0}
       responses:
-        '200': {description: Operação aplicada; sem versão retorna dados atualizados, com versão retorna a nova versão.}
+        '200': {description: "Operação aplicada; sem versão retorna dados atualizados, com versão retorna a nova versão."}
         '400': {description: Entrada inválida.}
         '401': {description: Token inválido ou ausente.}
         '403': {description: Perfil não autorizado.}
         '404': {description: Peça inexistente ou excluída na atualização sem versão.}
-        '409': {description: Versão divergente, identificador já usado, peça inativa ou saldo inferior às reservas.}
+        '409': {description: "Versão divergente, identificador já usado, peça inativa ou saldo inferior às reservas."}
         '415': {description: Tipo de conteúdo inválido.}
         '503': {description: Banco indisponível.}
     delete:
@@ -282,7 +282,7 @@ paths:
         '401': {description: Token inválido ou ausente.}
         '403': {description: Perfil não autorizado.}
         '404': {description: Peça inexistente ou já excluída na operação sem versão.}
-        '409': {description: Peça ausente, inativa ou versão divergente.}
+        '409': {description: "Peça ausente, inativa ou versão divergente."}
         '503': {description: Banco indisponível.}
   /v1/pecas/{pecaId}/disponibilidade:
     get:
@@ -540,7 +540,7 @@ paths:
         '400': {description: Identificador fora do intervalo suportado.}
         '401': {description: Token ausente ou inválido.}
         '403': {description: Perfil sem permissão.}
-        '404': {description: Estoque não encontrado, peça excluída ou caminho inválido.}
+        '404': {description: "Estoque não encontrado, peça excluída ou caminho inválido."}
         '405': {description: Método não permitido.}
         '503': {description: Banco indisponível.}
   /v1/itens/{tipo}:
@@ -575,7 +575,7 @@ paths:
                     preco: {type: number}
                     ativo: {type: boolean}
                     versao: {type: integer, format: int64}
-        '400': {description: Parâmetros inválidos, duplicados ou desconhecidos.}
+        '400': {description: "Parâmetros inválidos, duplicados ou desconhecidos."}
         '401': {description: Token ausente ou inválido.}
         '403': {description: Perfil sem permissão.}
         '405': {description: Método não permitido.}
@@ -615,8 +615,7 @@ paths:
         '503': {description: Banco indisponível.}
     put:
       summary: Registra versão de preço de peça ou serviço
-      description: Retorna 409 para peça ou serviço vinculado ao cadastro administrativo; use a respectiva API de cadastro.
-      description: A versão esperada zero cria o item; a versão atual permite gravar uma nova versão. Não cria estoque.
+      description: "Retorna 409 para peça ou serviço vinculado ao cadastro administrativo; use a respectiva API de cadastro. A versão esperada zero cria o item; a versão atual permite gravar uma nova versão. Não cria estoque."
       parameters:
         - name: tipo
           in: path
