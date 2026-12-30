@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog
+  labels:
+    app.kubernetes.io/name: catalog
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: catalog
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: catalog
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: catalog
+          image: dgcar/catalog:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: health
+              containerPort: 8081
+          env:
+            - name: CATALOG_HEALTH_ENABLED
+              value: "true"
+            - name: CATALOG_JDBC_URL
+              valueFrom:
+                secretKeyRef:
+                  name: catalog-conexoes
+                  key: jdbc-url
+            - name: CATALOG_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: catalog-conexoes
+                  key: db-user
+            - name: CATALOG_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: catalog-conexoes
+                  key: db-password
+            - name: CATALOG_RABBIT_URI
+              valueFrom:
+                secretKeyRef:
+                  name: catalog-conexoes
+                  key: rabbit-uri
+          startupProbe:
+            httpGet: {path: /live, port: health}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /live, port: health}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /ready, port: health}
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
