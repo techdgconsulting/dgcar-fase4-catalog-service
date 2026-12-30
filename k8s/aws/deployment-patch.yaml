@@ -14,6 +14,8 @@ spec:
           value: 0.0.0.0
         - name: CATALOG_HTTP_PORT
           value: '8086'
+        - name: CATALOG_PUBLIC_KEY_FILE
+          value: /var/run/dgcar/public.pem
         - name: CATALOG_TOKEN_ISSUER
           value: null
           valueFrom:
