@@ -1,0 +1,34 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dgcar-catalog-api
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+    alb.ingress.kubernetes.io/security-groups: __GATEWAY_ALB_SECURITY_GROUP_ID__
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/success-codes: "200-499"
+    alb.ingress.kubernetes.io/group.name: dgcar-public-api
+    alb.ingress.kubernetes.io/group.order: "10"
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /v1/estoque*
+            pathType: ImplementationSpecific
+            backend: {service: {name: catalog, port: {number: 8086}}}
+          - path: /v1/itens*
+            pathType: ImplementationSpecific
+            backend: {service: {name: catalog, port: {number: 8086}}}
+          - path: /v1/pecas*
+            pathType: ImplementationSpecific
+            backend: {service: {name: catalog, port: {number: 8086}}}
+          - path: /v1/servicos*
+            pathType: ImplementationSpecific
+            backend: {service: {name: catalog, port: {number: 8086}}}
+          - path: /v1/reservas*
+            pathType: ImplementationSpecific
+            backend: {service: {name: catalog, port: {number: 8086}}}
