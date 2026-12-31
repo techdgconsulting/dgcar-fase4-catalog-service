@@ -220,3 +220,18 @@ jobs:
           kubectl rollout status "deployment/catalog" -n oficina --timeout=10m
           actual="$(kubectl get deployment catalog -n oficina -o jsonpath='{.spec.template.spec.containers[?(@.name=="catalog")].image}')"
           test "$actual" = "$IMAGE"
+      - name: Diagnose failed Catalog rollout
+        if: failure()
+        run: |
+          set +e
+          kubectl get deployment catalog -n oficina -o wide
+          kubectl get pods -n oficina -l app.kubernetes.io/name=catalog -o wide
+          kubectl describe pods -n oficina -l app.kubernetes.io/name=catalog
+          kubectl get events -n oficina --sort-by=.lastTimestamp | tail -n 80
+          for pod in $(kubectl get pods -n oficina -l app.kubernetes.io/name=catalog -o name); do
+            echo "Recent logs for $pod (credential patterns redacted)"
+            kubectl logs "$pod" -n oficina --all-containers --tail=100 --prefix 2>&1 \
+              | sed -E 's#(://[^:/@[:space:]]+):[^@/[:space:]]+@#\1:***@#g; s/((password|token|secret|authorization)[=: ]+)[^[:space:],;]+/\1*** /Ig'
+            kubectl logs "$pod" -n oficina --all-containers --previous --tail=100 --prefix 2>&1 \
+              | sed -E 's#(://[^:/@[:space:]]+):[^@/[:space:]]+@#\1:***@#g; s/((password|token|secret|authorization)[=: ]+)[^[:space:],;]+/\1*** /Ig'
+          done

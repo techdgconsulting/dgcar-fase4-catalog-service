@@ -55,6 +55,12 @@ public final class CatalogApplication {
             System.out.println("Catalog: processadores de outbox e estoque iniciados");
         } catch (Exception ex) {
             System.err.println("Não foi possível iniciar o Catalog: " + ex.getClass().getSimpleName());
+            for (Throwable causa = ex; causa != null; causa = causa.getCause()) {
+                System.err.println("Causa: " + causa.getClass().getName());
+                for (StackTraceElement quadro : causa.getStackTrace()) {
+                    System.err.println("  at " + quadro);
+                }
+            }
             System.exit(1);
         }
     }

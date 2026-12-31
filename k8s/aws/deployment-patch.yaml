@@ -1,0 +1,50 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog
+spec:
+  template:
+    spec:
+      containers:
+      - name: catalog
+        env:
+        - name: CATALOG_HTTP_LOCAL
+          value: 'true'
+        - name: CATALOG_HTTP_BIND
+          value: 0.0.0.0
+        - name: CATALOG_HTTP_PORT
+          value: '8086'
+        - name: CATALOG_PUBLIC_KEY_FILE
+          value: /var/run/dgcar/public.pem
+        - name: CATALOG_TOKEN_ISSUER
+          value: null
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-runtime
+              key: issuer
+        - name: CATALOG_TOKEN_AUDIENCE
+          value: null
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-runtime
+              key: audience
+        - name: CATALOG_TOKEN_KEY_ID
+          value: null
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-runtime
+              key: key-id
+        ports:
+        - name: http
+          containerPort: 8086
+        volumeMounts:
+        - name: jwt-publica
+          mountPath: /var/run/dgcar
+          readOnly: true
+      volumes:
+      - name: jwt-publica
+        secret:
+          secretName: dgcar-jwt-publica
+          items:
+          - key: public.pem
+            path: public.pem
